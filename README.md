@@ -1,5 +1,7 @@
 # Cosy Pattern Checker
 
+Sister apps (header, open in a new tab): [Cosy Tile Pattern Maker](https://smile-tile.vercel.app) and [Cosy Vector Sketchpad](https://cosy-vector-sketchpad.vercel.app).
+
 A small, offline pattern checker for Coolcatch tiles.
 
 Open `index.html` in Safari or Chrome (double-click is fine), or use the live site once it is published. Drop a folder of SVG, PNG, JPG or WEBP tiles to:

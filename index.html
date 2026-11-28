@@ -336,6 +336,11 @@ details.help li { margin: 4px 0; }
   background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0}
 #splitMeasure{position:absolute;left:-99999px;top:0;width:4096px;height:4096px;overflow:hidden;opacity:0;pointer-events:none}
 
+
+.app-links{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
+.app-links a{font-size:13px;color:var(--cobalt);text-decoration:none;background:#fff;border:2px solid var(--line);border-radius:999px;padding:4px 11px;white-space:nowrap}
+.app-links a:hover{background:var(--egg-soft);border-color:var(--cobalt-s)}
+
 </style>
 </head>
 <body>
@@ -1792,5 +1797,38 @@ details.help li { margin: 4px 0; }
 })();
 
 </script>
+
+<script>
+/* Sister-app links in the header. Opens the tile maker and sketchpad in a new tab. */
+(() => {
+  const LINKS = [
+    { href: "https://smile-tile.vercel.app", label: "Tile maker", title: "Open Cosy Tile Pattern Maker in a new tab" },
+    { href: "https://cosy-vector-sketchpad.vercel.app", label: "Sketchpad", title: "Open Cosy Vector Sketchpad in a new tab" }
+  ];
+  function mount() {
+    const header = document.querySelector("header.hero, header");
+    if (!header || header.querySelector(".app-links")) return;
+    const nav = document.createElement("nav");
+    nav.className = "app-links";
+    nav.setAttribute("aria-label", "Sister apps");
+    for (const L of LINKS) {
+      const a = document.createElement("a");
+      a.href = L.href;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = L.label;
+      a.title = L.title;
+      nav.appendChild(a);
+    }
+    const host = header.querySelector("div") || header;
+    const tag = host.querySelector("p.tag");
+    if (tag && tag.parentNode === host) host.insertBefore(nav, tag.nextSibling);
+    else host.appendChild(nav);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
+  else mount();
+})();
+</script>
+
 </body>
 </html>
