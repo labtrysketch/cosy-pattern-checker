@@ -13,3 +13,13 @@ Open `index.html` in Safari or Chrome (double-click is fine), or use the live si
 Nothing is uploaded. The app has no server and no external scripts.
 
 For Etsy, sell a PNG as the main file (2000×2000 or larger) and add the SVG as a bonus for Cricut and design software.
+
+## Split into pieces
+
+Open the **Split into pieces** tab when a converted SVG is too busy (for example a sheet of snowflakes made of many overlapping colour paths).
+
+1. Drop or open the SVG.
+2. Check the thumbnail grid (adjust **Merge distance** and **Minimum size** if needed) and click to include or skip pieces.
+3. **Export selected** downloads a zip: each piece is a cropped SVG plus a transparent PNG (longest side 2000 px), ready for the tile maker.
+
+A solid full-page background is ignored. Repeating-pattern tiles that use a single rectangle filled with a `<pattern>` can't be split into motifs.

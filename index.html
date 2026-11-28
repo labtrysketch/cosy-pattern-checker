@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cosy Pattern Checker</title>
-<meta name="description" content="Check seamless pattern tiles for size, square-ness and edge matches. Convert SVG to PNG.">
+<meta name="description" content="Check seamless pattern tiles, convert SVG to PNG, and split a busy SVG into separate pieces.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231557C0'/%3E%3Crect x='8' y='8' width='24' height='24' rx='4' fill='%238ED9DE'/%3E%3Crect x='32' y='32' width='24' height='24' rx='4' fill='%238ED9DE'/%3E%3Crect x='32' y='8' width='24' height='24' rx='4' fill='%23E8FBFC'/%3E%3Crect x='8' y='32' width='24' height='24' rx='4' fill='%23E8FBFC'/%3E%3C/svg%3E">
 <style>
 :root {
@@ -299,6 +299,43 @@ details.help li { margin: 4px 0; }
   .hdr-note { margin-left: 0; }
   .viewport { min-height: 280px; }
 }
+
+/* Tabs */
+.apptabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.apptabs .tab{border-radius:999px}
+.apptabs .tab.on{background:var(--cobalt);color:#fff;border-color:var(--cobalt-d);box-shadow:0 3px 0 var(--cobalt-d)}
+.apptabs .tab.on:hover{background:var(--cobalt-s)}
+
+/* Splitter */
+.split-controls{align-items:flex-end}
+.split-controls label{flex-wrap:wrap}
+.split-controls input[type=range]{accent-color:var(--cobalt);width:120px}
+.split-controls select{
+  border:2px solid var(--line);border-radius:12px;padding:6px 8px;background:#fff;color:var(--ink);font:inherit
+}
+.split-layout{
+  display:grid;grid-template-columns:minmax(260px,1fr) minmax(260px,1.1fr);
+  gap:16px;margin-top:14px;align-items:start
+}
+@media (max-width:800px){.split-layout{grid-template-columns:1fr}}
+.split-preview-wrap, .split-preview{min-width:0}
+.split-preview-inner{position:relative;background:#fff;border:2px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:var(--shadow)}
+.split-preview-inner svg{width:100%;height:auto;display:block}
+.split-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.split-hit{fill:transparent;stroke:transparent;stroke-width:2;pointer-events:all;cursor:pointer;vector-effect:non-scaling-stroke}
+.split-hit:hover{fill:rgba(21,87,192,.10);stroke:rgba(21,87,192,.45)}
+.split-hit.on{fill:rgba(21,87,192,.12);stroke:var(--cobalt)}
+.split-filecap{font-size:13px;color:var(--muted);margin:0 0 8px}
+.split-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px;align-content:start;max-height:72vh;overflow:auto}
+.split-card{background:var(--paper);border:2px solid var(--line);border-radius:18px;padding:8px;cursor:pointer;display:flex;flex-direction:column;gap:6px;position:relative;box-shadow:0 4px 0 #d7e8ee}
+.split-card.selected{border-color:var(--cobalt);box-shadow:0 0 0 3px #b9d0ff}
+.split-card input[type=checkbox]{position:absolute;top:12px;left:12px;z-index:2;accent-color:var(--cobalt);width:16px;height:16px}
+.split-card .thumb{aspect-ratio:1;border-radius:12px}
+.split-card .thumb svg, .split-thumb-svg{width:100%;height:100%;display:block;background:
+  linear-gradient(45deg,#edf2f6 25%,transparent 25%),linear-gradient(-45deg,#edf2f6 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#edf2f6 75%),linear-gradient(-45deg,transparent 75%,#edf2f6 75%);
+  background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0}
+#splitMeasure{position:absolute;left:-99999px;top:0;width:4096px;height:4096px;overflow:hidden;opacity:0;pointer-events:none}
+
 </style>
 </head>
 <body>
@@ -311,6 +348,12 @@ details.help li { margin: 4px 0; }
     <p class="hdr-note"><strong>For Etsy:</strong> sell a PNG as the main file (2000×2000 or larger). Add the SVG as a bonus for Cricut and design software.</p>
   </header>
 
+  <nav class="apptabs" role="tablist" aria-label="Pattern checker tools">
+    <button type="button" class="tab on" id="tabCheck" role="tab" aria-selected="true">Check seams</button>
+    <button type="button" class="tab" id="tabSplit" role="tab" aria-selected="false">Split into pieces</button>
+  </nav>
+
+  <div id="panelCheck">
   <section class="toolbar">
     <div class="drop" id="drop" tabindex="0">
       <h2>Drop tiles or a folder here</h2>
@@ -357,9 +400,57 @@ details.help li { margin: 4px 0; }
       <li>Export one SVG, or convert the whole set to PNG at the size in the box (2000 is the default). Files download as a zip when you convert all.</li>
     </ul>
   </details>
+  </div>
+
+  <div id="panelSplit" hidden>
+    <section class="toolbar">
+      <div class="drop" id="splitDrop" tabindex="0">
+        <h2>Drop an SVG here</h2>
+        <p>A busy converted drawing is fine. We'll group overlapping paths into pieces you can export.</p>
+        <div class="btns">
+          <label class="btn primary">Open SVG files
+            <input type="file" id="splitPick" accept=".svg,image/svg+xml" multiple>
+          </label>
+          <button type="button" class="ghost" id="splitClear">Clear</button>
+        </div>
+      </div>
+      <div class="export-row split-controls">
+        <label>How to split
+          <select id="splitMode">
+            <option value="overlap" selected>Cluster by overlap</option>
+            <option value="groups">Top-level groups</option>
+          </select>
+        </label>
+        <label>Merge distance <input type="range" id="splitMerge" min="0" max="80" value="8"> <span id="splitMergeVal">8</span></label>
+        <label>Minimum size <input type="range" id="splitMin" min="0" max="200" value="8"> <span id="splitMinVal">8 px</span></label>
+        <div class="btns">
+          <button type="button" id="splitAll">Select all</button>
+          <button type="button" id="splitNone">Select none</button>
+          <button type="button" class="primary" id="splitExport" disabled>Export selected (zip)</button>
+        </div>
+      </div>
+      <p class="status" id="splitStatus">No SVG yet. Open a busy drawing to split it into pieces.</p>
+    </section>
+    <div class="split-layout">
+      <div class="split-preview" id="splitPreview"></div>
+      <div class="split-grid" id="splitGrid"></div>
+    </div>
+    <p class="empty" id="splitEmpty">Pieces will appear here as a thumbnail grid.</p>
+    <details class="help">
+      <summary>How to split a busy SVG</summary>
+      <ul>
+        <li>Open the SVG you got from an image-to-vector conversion (or drop it on the box above).</li>
+        <li>Overlapping paths are grouped into one piece, so a snowflake made of several colour layers counts as one. Raise <strong>Minimum size</strong> to hide tiny dots. If one snowflake is split into several pieces, raise <strong>Merge distance</strong>; if two motifs are stuck together, lower it.</li>
+        <li>If your file already uses groups, switch to <strong>Top-level groups</strong>.</li>
+        <li>Click a piece on the preview or its thumbnail to include or skip it, then <strong>Export selected</strong>. Each piece is a cropped SVG plus a transparent PNG (longest side 2000 px), packed in a zip you can drop into the tile maker.</li>
+        <li>A solid full-page background is ignored. Repeating-pattern tiles (one rectangle filled with a pattern) can't be split into motifs — those motifs live inside the pattern, not as separate objects.</li>
+      </ul>
+    </details>
+  </div>
 
   <footer>Made for Coolcatch · works offline · nothing leaves this computer.</footer>
 </div>
+<div id="splitMeasure" aria-hidden="true"></div>
 
 <div class="modal" id="modal" hidden>
   <div class="viewer" role="dialog" aria-modal="true" aria-labelledby="viewerTitle">
@@ -1136,7 +1227,7 @@ details.help li { margin: 4px 0; }
     if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) e.preventDefault();
   });
   document.addEventListener("drop", (e) => {
-    if (e.target.closest && e.target.closest("#drop")) return;
+    if (e.target.closest && e.target.closest("#drop, #splitDrop")) return;
     if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) {
       e.preventDefault();
     }
@@ -1197,9 +1288,509 @@ details.help li { margin: 4px 0; }
     scoreEdges,
     READY_MIN, SEAM_OK, SEAM_MID
   };
+  window.CosyPattern = { toast, makeZip, downloadBlob, filesFromDataTransfer, displayName };
 
   renderGallery();
 })();
+</script>
+<script>
+(function () {
+  "use strict";
+  const C = window.CosyPattern;
+  if (!C) return;
+
+  const DRAW = "path,polygon,polyline,circle,ellipse,rect,line,use";
+  const SKIP = "defs,clipPath,mask,symbol,pattern,marker,title,desc,metadata,style,script,switch";
+  const DEFAULT_MERGE = 8, DEFAULT_MIN = 8, CROP_PAD = 8, PNG_SIDE = 2000;
+
+  const tabCheck = document.getElementById("tabCheck");
+  const tabSplit = document.getElementById("tabSplit");
+  const panelCheck = document.getElementById("panelCheck");
+  const panelSplit = document.getElementById("panelSplit");
+  const dropEl = document.getElementById("splitDrop");
+  const pickEl = document.getElementById("splitPick");
+  const clearBtn = document.getElementById("splitClear");
+  const modeEl = document.getElementById("splitMode");
+  const mergeEl = document.getElementById("splitMerge");
+  const mergeVal = document.getElementById("splitMergeVal");
+  const minEl = document.getElementById("splitMin");
+  const minVal = document.getElementById("splitMinVal");
+  const statusEl = document.getElementById("splitStatus");
+  const previewEl = document.getElementById("splitPreview");
+  const gridEl = document.getElementById("splitGrid");
+  const emptyEl = document.getElementById("splitEmpty");
+  const exportBtn = document.getElementById("splitExport");
+  const measureHost = document.getElementById("splitMeasure");
+
+  const files = []; // { name, text, doc, live, svg, vb, pieces, note }
+  let active = 0;
+  let debounce = 0;
+
+  function toast(m) { C.toast(m); }
+  function setTab(which) {
+    const split = which === "split";
+    tabCheck.classList.toggle("on", !split);
+    tabSplit.classList.toggle("on", split);
+    tabCheck.setAttribute("aria-selected", String(!split));
+    tabSplit.setAttribute("aria-selected", String(split));
+    panelCheck.hidden = split;
+    panelSplit.hidden = !split;
+    if (split && window.__patternChecker) window.__patternChecker.closeViewer();
+  }
+  tabCheck.addEventListener("click", () => setTab("check"));
+  tabSplit.addEventListener("click", () => setTab("split"));
+
+  function svgSize(svg) {
+    const vb = (svg.getAttribute("viewBox") || svg.getAttribute("viewbox") || "").trim().split(/[\s,]+/).map(Number);
+    const box = (vb.length === 4 && vb.every(Number.isFinite)) ? { x: vb[0], y: vb[1], w: vb[2], h: vb[3] } : null;
+    const w = parseFloat(svg.getAttribute("width")) || (box && box.w) || 1000;
+    const h = parseFloat(svg.getAttribute("height")) || (box && box.h) || 1000;
+    return { w, h, box: box || { x: 0, y: 0, w, h } };
+  }
+
+  function isSkipped(el) {
+    return !el || !el.tagName || el.closest(SKIP);
+  }
+
+  function userBox(el, svg) {
+    try {
+      if (typeof el.getBBox !== "function") return null;
+      const bb = el.getBBox();
+      if (!bb || !isFinite(bb.width) || !isFinite(bb.height)) return null;
+      const eCTM = el.getScreenCTM(), sCTM = svg.getScreenCTM();
+      if (!eCTM || !sCTM) return { x: bb.x, y: bb.y, w: bb.width, h: bb.height };
+      const m = sCTM.inverse().multiply(eCTM);
+      const pts = [[bb.x, bb.y], [bb.x + bb.width, bb.y], [bb.x + bb.width, bb.y + bb.height], [bb.x, bb.y + bb.height]];
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of pts) {
+        const p = svg.createSVGPoint(); p.x = x; p.y = y;
+        const q = p.matrixTransform(m);
+        if (q.x < x0) x0 = q.x; if (q.y < y0) y0 = q.y;
+        if (q.x > x1) x1 = q.x; if (q.y > y1) y1 = q.y;
+      }
+      const sw = parseFloat(el.getAttribute("stroke-width") || getComputedStyle(el).strokeWidth) || 0;
+      const hasStroke = (el.getAttribute("stroke") || "") !== "none" && (el.getAttribute("stroke") || getComputedStyle(el).stroke) !== "none";
+      const pad = hasStroke ? sw / 2 : 0;
+      return { x: x0 - pad, y: y0 - pad, w: Math.max(0, x1 - x0) + 2 * pad, h: Math.max(0, y1 - y0) + 2 * pad };
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function isBackground(el, box, art) {
+    if (!box || !art) return false;
+    const tag = el.tagName.toLowerCase();
+    if (tag !== "rect" && tag !== "path" && tag !== "polygon") return false;
+    const area = box.w * box.h, artA = art.w * art.h;
+    if (artA <= 0 || area < artA * 0.92) return false;
+    const overlapX = Math.max(0, Math.min(box.x + box.w, art.x + art.w) - Math.max(box.x, art.x));
+    const overlapY = Math.max(0, Math.min(box.y + box.h, art.y + art.h) - Math.max(box.y, art.y));
+    return (overlapX * overlapY) >= artA * 0.9;
+  }
+
+  function unionFind(items, merge) {
+    const n = items.length, parent = items.map((_, i) => i);
+    const find = a => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
+    const unit = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[rb] = ra; };
+    const hit = (a, b) => !(a.x + a.w + merge < b.x || b.x + b.w + merge < a.x || a.y + a.h + merge < b.y || b.y + b.h + merge < a.y);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (hit(items[i].box, items[j].box)) unit(i, j);
+    const groups = new Map();
+    for (let i = 0; i < n; i++) {
+      const r = find(i);
+      if (!groups.has(r)) groups.set(r, []);
+      groups.get(r).push(items[i]);
+    }
+    return [...groups.values()];
+  }
+
+  function unionBox(boxes) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const b of boxes) {
+      if (b.x < x0) x0 = b.x; if (b.y < y0) y0 = b.y;
+      if (b.x + b.w > x1) x1 = b.x + b.w; if (b.y + b.h > y1) y1 = b.y + b.h;
+    }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+
+  function topLevelKids(svg) {
+    const ignore = /^(defs|title|desc|metadata|style|script)$/i;
+    let kids = [...svg.children].filter(el => !ignore.test(el.tagName));
+    if (kids.length === 1 && kids[0].tagName.toLowerCase() === "g") {
+      const inner = [...kids[0].children].filter(el => !ignore.test(el.tagName));
+      const groups = inner.filter(el => el.tagName.toLowerCase() === "g");
+      if (groups.length >= 2) kids = inner;
+    }
+    return kids;
+  }
+
+  function drawablesIn(el) {
+    if (el.matches && el.matches(DRAW) && !isSkipped(el)) return [el];
+    return [...el.querySelectorAll(DRAW)].filter(e => !isSkipped(e));
+  }
+
+  function collectItems(svg, art) {
+    const out = [];
+    let bg = 0, patternBg = 0;
+    for (const el of svg.querySelectorAll(DRAW)) {
+      if (isSkipped(el)) continue;
+      const box = userBox(el, svg);
+      if (!box || (box.w <= 0 && box.h <= 0)) continue;
+      if (isBackground(el, box, art)) {
+        bg++;
+        const fill = el.getAttribute("fill") || "";
+        if (/url\(#/.test(fill)) patternBg++;
+        continue;
+      }
+      out.push({ el, box });
+    }
+    return { items: out, bg, patternBg };
+  }
+
+  function piecesFrom(file) {
+    const merge = parseFloat(mergeEl.value) || 0;
+    const minSize = parseFloat(minEl.value) || 0;
+    const mode = modeEl.value;
+    const svg = file.live, art = file.vb;
+    const { items, bg, patternBg } = collectItems(svg, art);
+    let clusters;
+    if (mode === "groups") {
+      const kids = topLevelKids(svg);
+      const groups = kids.filter(el => el.tagName.toLowerCase() === "g");
+      if (groups.length >= 2) {
+        clusters = [];
+        for (const g of kids) {
+          const els = drawablesIn(g).map(el => items.find(it => it.el === el)).filter(Boolean);
+          if (els.length) clusters.push(els);
+        }
+      } else {
+        clusters = items.map(it => [it]);
+      }
+    } else {
+      clusters = unionFind(items, merge);
+    }
+    const dropped = [];
+    const pieces = [];
+    for (const group of clusters) {
+      const box = unionBox(group.map(it => it.box));
+      const size = Math.max(box.w, box.h);
+      if (size < minSize) { dropped.push(group); continue; }
+      pieces.push({ els: group.map(it => it.el), items: group, box, size, selected: true });
+    }
+    pieces.sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
+    let note = "";
+    if (patternBg && pieces.length <= 1) {
+      note = "This looks like a repeating pattern tile (a rectangle filled with a pattern), so there aren’t separate objects to split. Open a converted drawing instead, or a file where each motif is its own path.";
+    }
+    return { pieces, dropped: dropped.length, hiddenEls: dropped.reduce((n, g) => n + g.length, 0), bg, patternBg, note, raw: items.length };
+  }
+
+  function mountLive(text) {
+    const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+    const svg = doc.documentElement;
+    if (!svg || svg.nodeName.toLowerCase() !== "svg" || doc.querySelector("parsererror")) {
+      throw new Error("This file is not a readable SVG.");
+    }
+    if (!svg.getAttribute("xmlns")) svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    const size = svgSize(svg);
+    if (!svg.getAttribute("viewBox")) svg.setAttribute("viewBox", `${size.box.x} ${size.box.y} ${size.box.w} ${size.box.h}`);
+    svg.setAttribute("width", String(size.box.w));
+    svg.setAttribute("height", String(size.box.h));
+    const live = document.importNode(svg, true);
+    live.style.cssText = "width:" + size.box.w + "px;height:" + size.box.h + "px;position:absolute;left:0;top:0;";
+    measureHost.appendChild(live);
+    return { doc, live, vb: size.box };
+  }
+
+  function referencedIds(els) {
+    const ids = new Set();
+    const take = el => {
+      for (const attr of el.getAttributeNames()) {
+        const v = el.getAttribute(attr) || "";
+        const re = /url\(#([^)]+)\)/g; let m;
+        while ((m = re.exec(v))) ids.add(m[1]);
+        if ((attr === "href" || attr === "xlink:href") && v.charAt(0) === "#") ids.add(v.slice(1));
+      }
+    };
+    for (const el of els) { take(el); el.querySelectorAll("*").forEach(take); }
+    return ids;
+  }
+
+  function collectDefs(live, els) {
+    const origDefs = live.querySelector("defs");
+    if (!origDefs) return "";
+    const need = referencedIds(els);
+    const addRefs = node => referencedIds([node]).forEach(id => need.add(id));
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const id of [...need]) {
+        const node = live.getElementById(id);
+        if (!node) continue;
+        const before = need.size;
+        addRefs(node);
+        if (need.size > before) grew = true;
+      }
+    }
+    const bag = [];
+    for (const id of need) {
+      const node = live.getElementById(id);
+      if (node) bag.push(node.cloneNode(true));
+    }
+    if (!bag.length) return "";
+    const d = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+    bag.forEach(n => d.appendChild(n));
+    return new XMLSerializer().serializeToString(d);
+  }
+
+  function pieceSvg(file, piece, pad) {
+    const b = piece.box, p = pad == null ? CROP_PAD : pad;
+    const x = b.x - p, y = b.y - p, w = Math.max(1, b.w + 2 * p), h = Math.max(1, b.h + 2 * p);
+    const defs = collectDefs(file.live, piece.els);
+    const body = piece.els.map(el => new XMLSerializer().serializeToString(el.cloneNode(true))).join("\n");
+    const xlink = /xlink:/.test(defs + body) ? ' xmlns:xlink="http://www.w3.org/1999/xlink"' : "";
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg"${xlink} width="${+w.toFixed(2)}" height="${+h.toFixed(2)}" viewBox="${+x.toFixed(2)} ${+y.toFixed(2)} ${+w.toFixed(2)} ${+h.toFixed(2)}">\n${defs}${body}\n</svg>\n`;
+  }
+
+  async function piecePng(svgText) {
+    const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
+    const svg = doc.documentElement;
+    const vb = (svg.getAttribute("viewBox") || "0 0 1 1").trim().split(/[\s,]+/).map(Number);
+    let w = parseFloat(svg.getAttribute("width")) || vb[2] || 1;
+    let h = parseFloat(svg.getAttribute("height")) || vb[3] || 1;
+    const scale = PNG_SIDE / Math.max(w, h, 1);
+    const outW = Math.max(1, Math.round(w * scale)), outH = Math.max(1, Math.round(h * scale));
+    const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = () => reject(new Error("Could not rasterise a piece"));
+        im.src = url;
+      });
+      const canvas = document.createElement("canvas"); canvas.width = outW; canvas.height = outH;
+      const ctx = canvas.getContext("2d"); ctx.clearRect(0, 0, outW, outH); ctx.drawImage(img, 0, 0, outW, outH);
+      const png = await new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error("PNG failed")), "image/png"));
+      return { blob: png, width: outW, height: outH };
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  function resplit() {
+    for (const f of files) {
+      const r = piecesFrom(f);
+      f.pieces = r.pieces;
+      f.meta = r;
+    }
+    render();
+  }
+
+  function allPieces() {
+    const out = [];
+    files.forEach((f, fi) => f.pieces.forEach((p, pi) => out.push({ file: f, fi, piece: p, pi })));
+    return out;
+  }
+
+  function statusText() {
+    if (!files.length) return "No SVG yet. Open a busy drawing to split it into pieces.";
+    const n = allPieces().length;
+    const sel = allPieces().filter(x => x.piece.selected).length;
+    const dropped = files.reduce((s, f) => s + (f.meta?.dropped || 0), 0);
+    const bg = files.reduce((s, f) => s + (f.meta?.bg || 0), 0);
+    const parts = [n + (n === 1 ? " piece" : " pieces"), sel + " selected"];
+    if (dropped) parts.push(dropped + " speck group" + (dropped === 1 ? "" : "s") + " hidden");
+    if (bg) parts.push("background ignored");
+    const notes = files.map(f => f.meta?.note).filter(Boolean);
+    return parts.join(" · ") + (notes.length ? ". " + notes[0] : ".");
+  }
+
+  function renderPreview() {
+    previewEl.innerHTML = "";
+    if (!files.length) return;
+    const f = files[Math.min(active, files.length - 1)];
+    const wrap = document.createElement("div");
+    wrap.className = "split-preview-inner";
+    const clone = f.live.cloneNode(true);
+    clone.removeAttribute("width"); clone.removeAttribute("height");
+    clone.removeAttribute("style");
+    clone.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    clone.style.cssText = "width:100%;height:auto;display:block;position:static;";
+    wrap.appendChild(clone);
+    const overlay = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    overlay.setAttribute("viewBox", `${f.vb.x} ${f.vb.y} ${f.vb.w} ${f.vb.h}`);
+    overlay.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    overlay.classList.add("split-overlay");
+    f.pieces.forEach((p, i) => {
+      const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      r.setAttribute("x", p.box.x); r.setAttribute("y", p.box.y);
+      r.setAttribute("width", p.box.w); r.setAttribute("height", p.box.h);
+      r.setAttribute("rx", "4");
+      r.setAttribute("class", "split-hit" + (p.selected ? " on" : ""));
+      r.addEventListener("click", e => { e.stopPropagation(); p.selected = !p.selected; render(); });
+      overlay.appendChild(r);
+    });
+    wrap.appendChild(overlay);
+    const cap = document.createElement("p");
+    cap.className = "split-filecap";
+    cap.textContent = files.length > 1
+      ? f.name + " (" + (files.findIndex(x => x === f) + 1) + " of " + files.length + ")"
+      : "Click a piece to include or skip it";
+    previewEl.appendChild(cap);
+    if (files.length > 1) {
+      const nav = document.createElement("div");
+      nav.className = "btns";
+      files.forEach((file, i) => {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = i === active ? "primary" : "ghost";
+        b.textContent = file.name;
+        b.addEventListener("click", () => { active = i; render(); });
+        nav.appendChild(b);
+      });
+      previewEl.appendChild(nav);
+    }
+    previewEl.appendChild(wrap);
+  }
+
+  function thumbSvg(file, piece) {
+    const t = pieceSvg(file, piece, 6);
+    return t.replace("<svg ", '<svg class="split-thumb-svg" preserveAspectRatio="xMidYMid meet" ');
+  }
+
+  function renderGrid() {
+    gridEl.innerHTML = "";
+    const list = allPieces();
+    emptyEl.style.display = list.length ? "none" : "block";
+    list.forEach((row, i) => {
+      const { file, piece, pi } = row;
+      const card = document.createElement("label");
+      card.className = "split-card" + (piece.selected ? " selected" : "");
+      const ck = document.createElement("input");
+      ck.type = "checkbox"; ck.checked = piece.selected;
+      ck.addEventListener("change", () => { piece.selected = ck.checked; render(); });
+      const thumb = document.createElement("div");
+      thumb.className = "thumb";
+      thumb.innerHTML = thumbSvg(file, piece);
+      const name = document.createElement("div");
+      name.className = "card-name";
+      const stem = file.name.replace(/\.svg$/i, "");
+      name.textContent = stem + " · " + String(pi + 1).padStart(2, "0");
+      const meta = document.createElement("div");
+      meta.className = "card-meta";
+      meta.textContent = Math.round(piece.box.w) + " × " + Math.round(piece.box.h) + " · " + piece.els.length + " path" + (piece.els.length === 1 ? "" : "s");
+      card.append(ck, thumb, name, meta);
+      card.addEventListener("click", e => {
+        if (e.target === ck) return;
+        piece.selected = !piece.selected; render();
+      });
+      gridEl.appendChild(card);
+    });
+  }
+
+  function render() {
+    statusEl.textContent = statusText();
+    exportBtn.disabled = !allPieces().some(x => x.piece.selected);
+    renderPreview();
+    renderGrid();
+  }
+
+  async function addSvgFiles(list) {
+    const incoming = Array.from(list || []).filter(f => f && /\.svg$/i.test(f.name));
+    if (!incoming.length) { toast("Please open an SVG file."); return; }
+    statusEl.textContent = "Reading…";
+    for (const file of incoming) {
+      try {
+        const text = await file.text();
+        const mounted = mountLive(text);
+        // wait a frame so getBBox / getCTM work
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const rec = { name: C.displayName(file), text, ...mounted };
+        rec.meta = piecesFrom(rec);
+        rec.pieces = rec.meta.pieces;
+        files.push(rec);
+        active = files.length - 1;
+      } catch (err) {
+        toast("Could not open " + file.name + ": " + (err.message || err));
+      }
+    }
+    render();
+    const n = allPieces().length;
+    if (n) toast("Found " + n + " piece" + (n === 1 ? "" : "s") + ".");
+  }
+
+  function clearAll() {
+    files.splice(0, files.length);
+    measureHost.innerHTML = "";
+    active = 0;
+    render();
+  }
+
+  async function exportSelected() {
+    const chosen = allPieces().filter(x => x.piece.selected);
+    if (!chosen.length) { toast("Select at least one piece."); return; }
+    exportBtn.disabled = true;
+    statusEl.textContent = "Exporting " + chosen.length + " piece" + (chosen.length === 1 ? "" : "s") + "…";
+    try {
+      const out = [];
+      const counts = Object.create(null);
+      for (const row of chosen) {
+        const stem = row.file.name.replace(/\.svg$/i, "") || "piece";
+        counts[stem] = (counts[stem] || 0) + 1;
+        const num = String(counts[stem]).padStart(2, "0");
+        const base = stem + "-piece-" + num;
+        const svg = pieceSvg(row.file, row.piece);
+        const png = await piecePng(svg);
+        out.push({ name: base + ".svg", data: new TextEncoder().encode(svg) });
+        out.push({ name: base + ".png", data: new Uint8Array(await png.blob.arrayBuffer()) });
+      }
+      C.downloadBlob(C.makeZip(out), "pattern-pieces.zip");
+      toast("Saved a zip of " + chosen.length + " piece" + (chosen.length === 1 ? "" : "s") + " (SVG + PNG).");
+    } catch (err) {
+      toast("Could not export: " + (err.message || err));
+    }
+    exportBtn.disabled = false;
+    render();
+  }
+
+  pickEl.addEventListener("change", async e => { await addSvgFiles(e.target.files); pickEl.value = ""; });
+  clearBtn.addEventListener("click", clearAll);
+  document.getElementById("splitAll").addEventListener("click", () => { allPieces().forEach(x => x.piece.selected = true); render(); });
+  document.getElementById("splitNone").addEventListener("click", () => { allPieces().forEach(x => x.piece.selected = false); render(); });
+  exportBtn.addEventListener("click", exportSelected);
+  modeEl.addEventListener("change", resplit);
+  const onSlide = () => {
+    mergeVal.textContent = String(mergeEl.value);
+    minVal.textContent = minEl.value + " px";
+    clearTimeout(debounce);
+    debounce = setTimeout(resplit, 80);
+  };
+  mergeEl.addEventListener("input", onSlide);
+  minEl.addEventListener("input", onSlide);
+
+  ["dragenter", "dragover"].forEach(ev => dropEl.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); dropEl.classList.add("dragover"); }));
+  ["dragleave", "drop"].forEach(ev => dropEl.addEventListener(ev, e => { if (ev === "dragleave" && e.target !== dropEl) return; dropEl.classList.remove("dragover"); }));
+  dropEl.addEventListener("drop", async e => {
+    e.preventDefault(); e.stopPropagation(); dropEl.classList.remove("dragover");
+    const list = await C.filesFromDataTransfer(e.dataTransfer);
+    await addSvgFiles(list);
+  });
+
+  window.__patternSplitter = {
+    setTab, addSvgFiles, addText: async (name, text) => {
+      const mounted = mountLive(text);
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const rec = { name, text, ...mounted };
+      rec.meta = piecesFrom(rec);
+      rec.pieces = rec.meta.pieces;
+      files.push(rec); active = files.length - 1; render();
+      return rec;
+    },
+    get files() { return files; },
+    get pieces() { return allPieces(); },
+    resplit, pieceSvg, piecePng, exportSelected, clearAll,
+    DEFAULT_MERGE, DEFAULT_MIN, PNG_SIDE
+  };
+  render();
+})();
+
 </script>
 </body>
 </html>
